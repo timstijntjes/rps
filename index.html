@@ -96,11 +96,11 @@ input[type=text]{flex:1 1 200px;min-height:48px;border:2px solid var(--line);bor
 
 <details id="rules" hidden>
   <summary>Why nobody can cheat</summary>
-  <p>Your two browsers talk to each other directly. When you click, your page sends only a sealed fingerprint of your pick (a SHA-256 hash of the pick plus a random secret), never the pick itself. Picks are opened only after both fingerprints have arrived, and each page checks the other's opened pick against the fingerprint it received first. Changing your pick after seeing the other one breaks the fingerprint, and the round goes to the honest player. If someone doesn't pick within 10 seconds, the round is cancelled with no result and nobody's pick is shown; if someone never opens their pick, they forfeit the round.</p>
+  <p>When you click, your page sends only a sealed fingerprint of your pick (a SHA-256 hash of the pick plus a random secret), never the pick itself. Picks are opened only after both fingerprints have arrived, and each page checks the other's opened pick against the fingerprint it received first. Changing your pick after seeing the other one breaks the fingerprint, and the round goes to the honest player. If someone doesn't pick within 10 seconds, the round is cancelled with no result and nobody's pick is shown; if someone never opens their pick, they forfeit the round.</p>
 </details>
 </main>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.16.1/dist/mqtt.min.js"></script>
 <script>
 {
 const READY_MS = 3000, PICK_MS = 10000, LATE_GRACE = 1500, REVEAL_GRACE = 15000, PREFIX = 'rps-bz-';
@@ -163,7 +163,7 @@ $('joinForm').addEventListener('submit', e => {
   myName = n; store.set('rps-name', n);
   $('joinBtn').disabled = true; $('err').textContent = '';
   setConn('Connecting…');
-  (new URLSearchParams(location.search).has('local') ? localTransport : peerTransport)();
+  (new URLSearchParams(location.search).has('local') ? localTransport : relayTransport)();
 });
 
 function setConn(t){ $('conn').hidden = false; $('conn').textContent = t; }
@@ -190,42 +190,52 @@ function onClose(){
   tick();
 }
 
-function peerTransport(){
-  if (!window.Peer) { $('err').textContent = 'Could not load the connection library. Check your internet and reload.'; $('joinBtn').disabled = false; return; }
-  const myId = isHost ? (store.get('rps-host') || rnd(5)) : undefined;
-  const peer = myId ? new Peer(PREFIX + myId) : new Peer();
-  let conn = null;
-  const attach = c => {
-    conn = c;
-    c.on('open', () => onOpen(d => c.send(d)));
-    c.on('data', d => receive(d));
-    c.on('close', () => { if (conn === c) onClose(); });
-    c.on('error', err => console.error(err));
-  };
-  peer.on('open', id => {
-    if (isHost) {
-      store.set('rps-host', myId);
-      gameId = myId;
-      $('link').value = location.href.split('#')[0] + '#' + myId;
-      setConn('Waiting for opponent');
-      showArena();
-    } else {
-      showArena();
-      attach(peer.connect(PREFIX + hostId, { reliable: true }));
-    }
-  });
-  if (isHost) peer.on('connection', c => {
-    if (conn && conn.open) { c.on('open', () => { c.send(JSON.stringify({ t: 'full' })); setTimeout(() => c.close(), 500); }); return; }
-    attach(c);
-  });
-  peer.on('disconnected', () => { try { peer.reconnect(); } catch(e) {} });
-  peer.on('error', err => {
-    console.error(err);
-    if (err.type === 'unavailable-id') { store.set('rps-host', ''); location.reload(); return; }
-    if (err.type === 'peer-unavailable') { setConn('Game not found'); $('status').textContent = 'That game is not open'; $('detail').textContent = 'Ask your opponent to keep their page open, then reload this one.'; return; }
-    if (!$('join').hidden) { $('err').textContent = 'Could not connect (' + err.type + '). Try again.'; $('joinBtn').disabled = false; }
-  });
-  if (!isHost) setInterval(() => { if (!connected && peer.open && (!conn || !conn.open)) attach(peer.connect(PREFIX + hostId, { reliable: true })); }, 8000);
+// Messages travel through a public relay (MQTT over a secure websocket), so it works on any network.
+const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+function relayTransport(){
+  if (!window.mqtt) { $('err').textContent = 'Could not load the connection library. Check your internet and reload.'; $('joinBtn').disabled = false; setConn('Offline'); return; }
+  const id = isHost ? (store.get('rps-host') || rnd(5)) : hostId;
+  gameId = id;
+  if (isHost) { store.set('rps-host', id); $('link').value = location.href.split('#')[0] + '#' + id; }
+  const me = store.get('rps-me') || rnd(6); store.set('rps-me', me);
+  const topic = 'rps-bz-7d1/' + id;
+  let opp = null, last = 0, open = false, bi = 0, c = null, shown = false, full = false;
+  const pub = o => { if (c && c.connected) c.publish(topic, JSON.stringify({ ...o, from: me })); };
+  function connect(){
+    c = mqtt.connect(BROKERS[bi], { clientId: 'rps_' + me + '_' + rnd(2), clean: true, connectTimeout: 8000, reconnectPeriod: 3000 });
+    let ok = false;
+    c.on('connect', () => {
+      ok = true;
+      c.subscribe(topic, () => {
+        if (!shown) { shown = true; showArena(); }
+        setConn(open ? 'Connected' : isHost ? 'Waiting for opponent' : 'Looking for the game…');
+        pub({ k: 'hi', host: isHost });
+      });
+    });
+    c.on('message', (t, buf) => {
+      let m; try { m = JSON.parse(buf.toString()); } catch(e) { return; }
+      if (!m || m.from === me) return;
+      if (m.k === 'full') { if (m.to === me && !open) { full = true; setConn('Game full'); $('status').textContent = 'This game already has two players'; } return; }
+      const stale = opp && Date.now() - last > 12000;
+      if (!opp || (stale && m.k === 'hi' && m.from !== opp)) { if (m.k !== 'hi' || !!m.host === isHost) return; opp = m.from; }
+      if (m.from !== opp) { if (m.k === 'hi' && isHost) pub({ k: 'full', to: m.from }); return; }
+      last = Date.now();
+      if (m.k === 'hi' && !m.ack) pub({ k: 'hi', host: isHost, ack: true });
+      if (!open) { open = true; onOpen(d => pub({ k: 'd', d })); }
+      if (m.k === 'd') receive(m.d);
+    });
+    c.on('error', e => console.error(e));
+    // if the first relay can't be reached, try the second one
+    setTimeout(() => { if (!ok && bi === 0) { try { c.end(true); } catch(e) {} bi = 1; connect(); } }, 9000);
+  }
+  connect();
+  setInterval(() => {
+    pub({ k: 'ping' });
+    if (open && Date.now() - last > 10000) { open = false; onClose(); }
+    if (full) return;
+    if (!c.connected) setConn('Reconnecting…');
+    else if (!open) setConn(isHost ? 'Waiting for opponent' : 'Looking for the game…');
+  }, 3000);
 }
 
 // test-only transport: two tabs on the same computer (add ?local to the URL)
