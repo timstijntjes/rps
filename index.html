@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rock paper scissors</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff6ec,#171012);--ink:light-dark(#1d1416,#fbeee4);--red:#e8432b;--ind:light-dark(#2b2d8f,#6e72ff);--yel:#ffd23f;--card:light-dark(#ffffff,#241a1d);--mute:light-dark(#6d5d58,#bba79f);--line:light-dark(#ecd9c9,#3a2c2f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Archivo Black",Impact,sans-serif;font-weight:400;line-height:1.05;margin:0}
+button,input{font:inherit;font-size:16px}
+button{cursor:pointer;border:0;border-radius:14px;min-height:44px;padding:10px 18px;font-weight:700}
+button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+button:disabled{cursor:not-allowed;opacity:.45}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+header{background:var(--red);color:#fff}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-block:18px}
+header h1{font-size:clamp(28px,6vw,44px)}
+#conn{background:#fff;color:var(--red);border-radius:999px;padding:6px 14px;font-weight:700;font-size:14px}
+main{padding-block:24px 40px}
+.panel{background:var(--card);border:2px solid var(--line);border-radius:22px;padding:22px}
+#join{max-width:520px;margin:10px auto}
+#join h2{font-size:30px;margin-bottom:6px}
+#join p{color:var(--mute);margin:0 0 16px}
+label{font-weight:700;display:block;margin-bottom:6px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+input[type=text]{flex:1 1 200px;min-height:48px;border:2px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--bg);color:var(--ink)}
+.go{background:var(--ind);color:#fff}
+.ghost{background:transparent;color:var(--ink);border:2px solid var(--line)}
+#err{color:var(--red);font-weight:700;min-height:1.5em;margin:8px 0 0}
+#arena{display:grid;gap:18px}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:stretch}
+.player{background:var(--card);border:2px solid var(--line);border-radius:22px;padding:16px;text-align:center;display:grid;gap:6px;justify-items:center}
+.player.me{border-color:var(--ind)}
+.pname{font-weight:700;font-size:18px;overflow-wrap:anywhere}
+.pstate{color:var(--mute);font-size:14px;min-height:1.5em}
+.hand{width:min(140px,100%);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:light-dark(#fdeee2,#2e2124)}
+.hand svg{width:72%;height:72%}
+.sealed{background:var(--ind)}
+.sealed::after{content:"?";font:400 56px "Archivo Black",sans-serif;color:var(--yel)}
+.pscore{font:400 34px "Archivo Black",sans-serif;color:var(--red)}
+.clock{display:grid;place-items:center;align-content:center;gap:4px;min-width:84px}
+.ring{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--yel) var(--p,0%),var(--line) 0)}
+.ring span{width:66px;height:66px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font:400 30px "Archivo Black",sans-serif}
+.clock small{color:var(--mute);font-size:13px;text-align:center}
+#status{text-align:center;font-size:clamp(22px,4.5vw,34px);margin:4px 0 0}
+#status.win{color:var(--ind)}#status.lose{color:var(--red)}
+#detail{text-align:center;color:var(--mute);margin:0;min-height:1.5em}
+.picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.pick{background:var(--yel);color:#1d1416;display:grid;justify-items:center;gap:4px;padding:14px 8px;border-radius:20px;font-size:17px;transition:transform .12s}
+.pick svg{width:min(84px,70%);aspect-ratio:1}
+.pick:not(:disabled):hover{transform:translateY(-3px)}
+.pick.chosen{background:var(--ind);color:#fff;opacity:1}
+#next{justify-self:center;background:var(--red);color:#fff;font-size:18px;padding-inline:28px}
+#share{margin-top:22px;display:grid;gap:8px}
+#share p{margin:0;color:var(--mute);font-size:14px}
+#rules{margin-top:18px;color:var(--mute);font-size:14px}
+#rules summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:44px;display:flex;align-items:center}
+@media(max-width:520px){.vs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.clock{grid-column:1/-1;grid-row:1}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Rock paper scissors</h1><span id="conn" hidden></span></div></header>
+<main class="wrap">
+<section id="join" class="panel">
+  <h2 id="joinTitle">Start a game</h2>
+  <p id="joinSub">Type your name, then send the link to your opponent.</p>
+  <form id="joinForm" class="row">
+    <input id="name" type="text" maxlength="24" autocomplete="nickname" placeholder="Your name" aria-label="Your name">
+    <button class="go" id="joinBtn" type="submit">Start</button>
+  </form>
+  <p id="err" role="alert"></p>
+</section>
+
+<section id="arena" hidden>
+  <div class="vs">
+    <div class="player me"><div class="pname" id="meName">You</div><div class="hand" id="meHand"></div><div class="pstate" id="meState"></div><div class="pscore" id="meScore">0</div></div>
+    <div class="clock"><div class="ring" id="ring"><span id="count">–</span></div><small id="clockLbl">waiting</small></div>
+    <div class="player"><div class="pname" id="opName">Opponent</div><div class="hand" id="opHand"></div><div class="pstate" id="opState"></div><div class="pscore" id="opScore">0</div></div>
+  </div>
+  <h2 id="status">Waiting for an opponent</h2>
+  <p id="detail"></p>
+  <div class="picks" id="picks"></div>
+  <button id="next" hidden>Next round</button>
+</section>
+
+<section id="share" class="panel" hidden>
+  <label for="link">Link for your opponent</label>
+  <div class="row"><input id="link" type="text" readonly aria-label="Game link"><button class="go" id="copy" type="button">Copy link</button></div>
+  <p>Send this link. Your opponent opens it, types a name and the game starts — no account needed. Keep this page open while you play.</p>
+</section>
+
+<details id="rules" hidden>
+  <summary>Why nobody can cheat</summary>
+  <p>Your two browsers talk to each other directly. When you click, your page sends only a sealed fingerprint of your pick (a SHA-256 hash of the pick plus a random secret), never the pick itself. Picks are opened only after both fingerprints have arrived, and each page checks the other's opened pick against the fingerprint it received first. Changing your pick after seeing the other one breaks the fingerprint, and the round goes to the honest player. If someone doesn't pick within 10 seconds, the round is cancelled with no result and nobody's pick is shown; if someone never opens their pick, they forfeit the round.</p>
+</details>
+</main>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+const READY_MS = 3000, PICK_MS = 10000, LATE_GRACE = 1500, REVEAL_GRACE = 15000, PREFIX = 'rps-bz-';
+const $ = id => document.getElementById(id);
+const C = 'stroke="#1d1416" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"';
+const ART = {
+  rock: `<svg viewBox="0 0 100 100"><path d="M18 64c-7-15 3-33 19-37 9-13 30-13 38-2 15 3 22 19 15 33-3 15-19 23-36 21-17 1-31-4-36-15z" fill="#a69a93" ${C}/><path d="M38 40l8 9-4 10M64 36l-4 12 9 7M30 66l12-2" fill="none" ${C}/></svg>`,
+  paper: `<svg viewBox="0 0 100 100"><path d="M24 12h40l16 16v60H24z" fill="#fff" ${C}/><path d="M64 12v16h16" fill="#e6e1dc" ${C}/><path d="M34 44h36M34 56h36M34 68h26" fill="none" ${C}/></svg>`,
+  scissors: `<svg viewBox="0 0 100 100"><path d="M44 58L74 10M56 58L26 10" fill="none" stroke="#1d1416" stroke-width="9" stroke-linecap="round"/><path d="M44 58L74 10M56 58L26 10" fill="none" stroke="#d9dde3" stroke-width="4" stroke-linecap="round"/><circle cx="34" cy="76" r="13" fill="#e8432b" ${C}/><circle cx="66" cy="76" r="13" fill="#e8432b" ${C}/><circle cx="34" cy="76" r="5" fill="#fff6ec" ${C}/><circle cx="66" cy="76" r="5" fill="#fff6ec" ${C}/><circle cx="50" cy="51" r="3" fill="#1d1416"/></svg>`
+};
+const NAMES = {rock:'Rock', paper:'Paper', scissors:'Scissors'};
+const BEATS = {rock:'scissors', paper:'rock', scissors:'paper'};
+const CHOICES = Object.keys(ART);
+$('picks').innerHTML = CHOICES.map(c => `<button class="pick" data-c="${c}" disabled>${ART[c]}<span>${NAMES[c]}</span></button>`).join('');
+
+function sha256(s){function rr(v,a){return(v>>>a)|(v<<(32-a))}
+var mp=Math.pow,mw=mp(2,32),i,j,res='',words=[],bl=s.length*8,h=[],k=[],pc=0,isC={};
+for(var c=2;pc<64;c++){if(!isC[c]){for(i=0;i<313;i+=c)isC[i]=c;h[pc]=(mp(c,.5)*mw)|0;k[pc++]=(mp(c,1/3)*mw)|0}}
+h=h.slice(0,8);s+='\x80';while(s.length%64-56)s+='\x00';
+for(i=0;i<s.length;i++){j=s.charCodeAt(i);if(j>>8)return'';words[i>>2]|=j<<((3-i)%4)*8}
+words[words.length]=((bl/mw)|0);words[words.length]=bl;
+for(j=0;j<words.length;){var w=words.slice(j,j+=16),oh=h;h=h.slice(0,8);
+for(i=0;i<64;i++){var w15=w[i-15],w2=w[i-2],a=h[0],e=h[4],
+t1=h[7]+(rr(e,6)^rr(e,11)^rr(e,25))+((e&h[5])^((~e)&h[6]))+k[i]+(w[i]=(i<16)?w[i]:(w[i-16]+(rr(w15,7)^rr(w15,18)^(w15>>>3))+w[i-7]+(rr(w2,17)^rr(w2,19)^(w2>>>10)))|0),
+t2=(rr(a,2)^rr(a,13)^rr(a,22))+((a&h[1])^(a&h[2])^(h[1]&h[2]));
+h=[(t1+t2)|0].concat(h);h[4]=(h[4]+t1)|0}
+for(i=0;i<8;i++)h[i]=(h[i]+oh[i])|0}
+for(i=0;i<8;i++)for(j=3;j+1;j--){var b=(h[i]>>(j*8))&255;res+=((b<16)?0:'')+b.toString(16)}
+return res}
+
+const rnd = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2,'0')).join(''); };
+const seal = (g, r, pick, salt) => sha256(g + '|' + r + '|' + pick + '|' + salt);
+const store = { get(k){ try { return sessionStorage.getItem(k); } catch(e) { return null; } }, set(k, v){ try { sessionStorage.setItem(k, v); } catch(e) {} } };
+
+// ---------- game state ----------
+const hostId = (location.hash.slice(1).match(/^[a-z0-9]{6,16}$/) || [null])[0];
+const isHost = !hostId;
+let gameId = hostId;              // the host's code doubles as the game id
+let myName = '', oppName = '', connected = false;
+let r = 0;                        // current round (0 = not started)
+let rd = null;                    // per-round state
+let myScore = 0, oppScore = 0;
+let send = () => {};
+let pendingReady = 0;
+
+function newRound(n){
+  r = n;
+  rd = { readyMe: false, readyOpp: false, goAt: 0, endAt: 0, pick: null, salt: null, commit: null,
+         oppCommit: null, revealed: false, revealAt: 0, oppReveal: null, result: null };
+}
+
+if (isHost) { $('joinTitle').textContent = 'Start a game'; $('joinBtn').textContent = 'Start'; }
+else { $('joinTitle').textContent = 'Join the game'; $('joinSub').textContent = 'Type your name to play. No account needed.'; $('joinBtn').textContent = 'Join'; }
+const saved = store.get('rps-name'); if (saved) $('name').value = saved;
+
+$('joinForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const n = $('name').value.trim().slice(0, 24);
+  if (!n) { $('err').textContent = 'Please type your name first.'; $('name').focus(); return; }
+  myName = n; store.set('rps-name', n);
+  $('joinBtn').disabled = true; $('err').textContent = '';
+  setConn('Connecting…');
+  (new URLSearchParams(location.search).has('local') ? localTransport : peerTransport)();
+});
+
+function setConn(t){ $('conn').hidden = false; $('conn').textContent = t; }
+
+function showArena(){
+  $('join').hidden = true;
+  $('arena').hidden = $('rules').hidden = false;
+  $('meName').textContent = myName + ' (you)';
+  if (isHost) { $('share').hidden = false; }
+  tick();
+}
+
+// ---------- transports ----------
+function onOpen(sendFn){
+  send = m => { try { sendFn(JSON.stringify(m)); } catch(e) { console.error(e); } };
+  connected = true;
+  setConn('Connected');
+  send({ t: 'hello', name: myName, round: r });
+  tick();
+}
+function onClose(){
+  connected = false;
+  setConn('Opponent disconnected');
+  tick();
+}
+
+function peerTransport(){
+  if (!window.Peer) { $('err').textContent = 'Could not load the connection library. Check your internet and reload.'; $('joinBtn').disabled = false; return; }
+  const myId = isHost ? (store.get('rps-host') || rnd(5)) : undefined;
+  const peer = myId ? new Peer(PREFIX + myId) : new Peer();
+  let conn = null;
+  const attach = c => {
+    conn = c;
+    c.on('open', () => onOpen(d => c.send(d)));
+    c.on('data', d => receive(d));
+    c.on('close', () => { if (conn === c) onClose(); });
+    c.on('error', err => console.error(err));
+  };
+  peer.on('open', id => {
+    if (isHost) {
+      store.set('rps-host', myId);
+      gameId = myId;
+      $('link').value = location.href.split('#')[0] + '#' + myId;
+      setConn('Waiting for opponent');
+      showArena();
+    } else {
+      showArena();
+      attach(peer.connect(PREFIX + hostId, { reliable: true }));
+    }
+  });
+  if (isHost) peer.on('connection', c => {
+    if (conn && conn.open) { c.on('open', () => { c.send(JSON.stringify({ t: 'full' })); setTimeout(() => c.close(), 500); }); return; }
+    attach(c);
+  });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch(e) {} });
+  peer.on('error', err => {
+    console.error(err);
+    if (err.type === 'unavailable-id') { store.set('rps-host', ''); location.reload(); return; }
+    if (err.type === 'peer-unavailable') { setConn('Game not found'); $('status').textContent = 'That game is not open'; $('detail').textContent = 'Ask your opponent to keep their page open, then reload this one.'; return; }
+    if (!$('join').hidden) { $('err').textContent = 'Could not connect (' + err.type + '). Try again.'; $('joinBtn').disabled = false; }
+  });
+  if (!isHost) setInterval(() => { if (!connected && peer.open && (!conn || !conn.open)) attach(peer.connect(PREFIX + hostId, { reliable: true })); }, 8000);
+}
+
+// test-only transport: two tabs on the same computer (add ?local to the URL)
+function localTransport(){
+  const id = isHost ? rnd(5) : hostId;
+  gameId = id;
+  const bc = new BroadcastChannel('rps-' + id), me = isHost ? 'h' : 'g';
+  bc.onmessage = e => { if (e.data.from === me) return; if (e.data.knock && isHost && !connected) { bc.postMessage({ from: me, knock: true }); } if (e.data.knock && !connected) onOpen(d => bc.postMessage({ from: me, d })); if (e.data.d) receive(e.data.d); };
+  if (isHost) $('link').value = location.href.split('#')[0] + '#' + id;
+  showArena();
+  bc.postMessage({ from: me, knock: true });
+}
+
+// ---------- protocol ----------
+function receive(raw){
+  let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch(e) { return; }
+  if (!m || typeof m.t !== 'string') return;
+  if (m.t === 'full') { setConn('Game full'); $('status').textContent = 'This game already has two players'; return; }
+  if (m.t === 'hello') {
+    oppName = String(m.name || 'Opponent').slice(0, 24);
+    if (r === 0) { newRound(1); rd.readyMe = true; }
+    // re-sync after a reconnect: resend what the other side may have missed
+    if (rd) { if (rd.readyMe) send({ t: 'ready', r }); if (rd.commit) send({ t: 'commit', r, h: rd.commit }); if (rd.revealed) send({ t: 'reveal', r, pick: rd.pick, salt: rd.salt }); }
+    tick(); return;
+  }
+  const mr = m.r | 0;
+  if (m.t === 'ready') {
+    if (mr === r + 1 && rd) pendingReady = mr;
+    else if (mr === r && rd) rd.readyOpp = true;
+    else if (r === 0 && mr === 1) { newRound(1); rd.readyOpp = true; }
+    maybeStart(); tick(); return;
+  }
+  if (!rd || mr !== r) return;
+  if (m.t === 'start' && !isHost) { if (!rd.goAt) { rd.goAt = Date.now() + Math.max(0, +m.in || 0); rd.endAt = rd.goAt + PICK_MS; } tick(); return; }
+  if (m.t === 'commit') {
+    if (!rd.oppCommit && !rd.result && /^[0-9a-f]{64}$/.test(m.h)) rd.oppCommit = m.h;   // first fingerprint is final
+    tryReveal(); tick(); return;
+  }
+  if (m.t === 'void') {
+    if (!rd.revealed && !rd.result) rd.result = { out: 'void', who: m.who === 'me' ? 'opp' : m.who === 'opp' ? 'me' : 'both', opp: null };
+    else if (rd.revealed && !rd.oppReveal && !rd.result) { rd.result = { out: 'forfeit', opp: null }; myScore++; }
+    tick(); return;
+  }
+  if (m.t === 'reveal') {
+    if (!rd.oppReveal) rd.oppReveal = { pick: String(m.pick), salt: String(m.salt) };
+    tick(); return;
+  }
+}
+
+function maybeStart(){
+  if (!isHost || !rd || rd.goAt || !rd.readyMe || !rd.readyOpp || !connected) return;
+  rd.goAt = Date.now() + READY_MS; rd.endAt = rd.goAt + PICK_MS;
+  send({ t: 'start', r, in: READY_MS });
+}
+
+function choose(c){
+  if (!rd || rd.commit || rd.result || !rd.goAt || Date.now() < rd.goAt || Date.now() > rd.endAt) return;
+  rd.pick = c; rd.salt = rnd(16);
+  rd.commit = seal(gameId, r, c, rd.salt);
+  send({ t: 'commit', r, h: rd.commit });
+  tryReveal(); tick();
+}
+
+function tryReveal(){
+  if (!rd || rd.revealed || rd.result || !rd.commit || !rd.oppCommit) return;
+  rd.revealed = true; rd.revealAt = Date.now();
+  send({ t: 'reveal', r, pick: rd.pick, salt: rd.salt });
+}
+
+function judge(){
+  if (rd.result) return;
+  if (!rd.revealed) {
+    // 10 s are up (plus a moment for the network): a missing pick cancels the round, nothing is revealed
+    if (rd.goAt && Date.now() > rd.endAt + LATE_GRACE && !(rd.commit && rd.oppCommit))
+    { rd.result = { out: 'void', who: !rd.commit && !rd.oppCommit ? 'both' : !rd.commit ? 'me' : 'opp', opp: null }; send({ t: 'void', r, who: rd.result.who }); }
+    return;
+  }
+  if (rd.oppReveal) {
+    const o = rd.oppReveal;
+    const ok = CHOICES.includes(o.pick) && seal(gameId, r, o.pick, o.salt) === rd.oppCommit;
+    if (!ok) rd.result = { out: 'cheat', opp: null };
+    else rd.result = { out: o.pick === rd.pick ? 'draw' : BEATS[rd.pick] === o.pick ? 'win' : 'lose', opp: o.pick };
+  } else if (Date.now() - rd.revealAt > REVEAL_GRACE) rd.result = { out: 'forfeit', opp: null };
+  if (rd.result) {
+    if (rd.result.out === 'lose') oppScore++;
+    else if (rd.result.out !== 'draw' && rd.result.out !== 'void') myScore++;
+  }
+}
+
+function nextRound(){
+  if (!rd || !rd.result) return;
+  newRound(r + 1);
+  rd.readyMe = true;
+  if (pendingReady === r) rd.readyOpp = true;
+  send({ t: 'ready', r });
+  maybeStart(); tick();
+}
+
+// ---------- UI ----------
+$('picks').addEventListener('click', e => { const b = e.target.closest('.pick'); if (b && !b.disabled) choose(b.dataset.c); });
+$('next').addEventListener('click', nextRound);
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('link').value); $('copy').textContent = 'Copied'; }
+  catch(e) { $('link').select(); $('copy').textContent = 'Select & copy'; }
+  setTimeout(() => $('copy').textContent = 'Copy link', 1800);
+});
+
+function setHand(el, pick, sealed){
+  const key = pick ? 'p:' + pick : sealed ? 'sealed' : 'empty';
+  if (el.dataset.k === key) return;
+  el.dataset.k = key;
+  el.classList.toggle('sealed', !!sealed && !pick);
+  el.innerHTML = pick ? ART[pick] : '';
+}
+function setClock(n, frac, label){
+  $('count').textContent = n;
+  $('ring').style.setProperty('--p', Math.max(0, Math.min(1, frac)) * 100 + '%');
+  $('clockLbl').textContent = label;
+}
+function view(o){
+  $('status').textContent = o.status; $('status').className = o.cls || '';
+  $('detail').textContent = o.detail || '';
+  $('meState').textContent = o.meState || ''; $('opState').textContent = o.opState || '';
+  setHand($('meHand'), o.meHand, o.meSealed); setHand($('opHand'), o.opHand, o.opSealed);
+  for (const b of document.querySelectorAll('.pick')) { b.disabled = !o.canPick; b.classList.toggle('chosen', b.dataset.c === o.chosen); }
+  $('next').hidden = !o.next;
+}
+
+function tick(){
+  if ($('arena').hidden) return;
+  const now = Date.now(), on = oppName || 'Opponent';
+  $('opName').textContent = on;
+  $('meScore').textContent = myScore; $('opScore').textContent = oppScore;
+  if (rd) judge();
+
+  if (!rd || !oppName) {
+    setClock('–', 0, 'waiting');
+    return view({ status: 'Waiting for an opponent', detail: isHost ? 'Copy the link below and send it to them.' : 'Connecting to the game…', meState: 'Ready' });
+  }
+  if (rd.result) {
+    const res = rd.result;
+    setClock('✓', 1, 'round ' + r);
+    const t = { win: 'You win!', lose: 'You lose', draw: 'Draw', cheat: 'Cheat detected — round to you', forfeit: 'Round to you', void: 'No result — time ran out' }[res.out];
+    const d = res.out === 'void' ? (res.who === 'both' ? 'Neither of you picked' : res.who === 'me' ? "You didn't pick" : on + " didn't pick") + ' within 10 seconds. No point to anyone.'
+      : res.out === 'cheat' ? on + "'s opened pick doesn't match the fingerprint they sent."
+      : res.out === 'forfeit' ? on + ' never opened their pick, so it counts as a forfeit.'
+      : res.out === 'draw' ? 'You both picked ' + NAMES[rd.pick] + '.'
+      : NAMES[res.out === 'win' ? rd.pick : res.opp] + ' beats ' + NAMES[res.out === 'win' ? res.opp : rd.pick] + '.';
+    return view({ status: t, cls: res.out === 'lose' ? 'lose' : (res.out === 'draw' || res.out === 'void') ? '' : 'win', detail: d + (connected ? '' : ' (Opponent disconnected.)'), meHand: res.out === 'void' ? null : rd.pick, opHand: res.opp, opSealed: res.out !== 'void' && !res.opp, meState: res.out === 'void' ? (rd.commit ? 'Picked' : 'No pick') : NAMES[rd.pick], opState: res.out === 'void' ? (rd.oppCommit ? 'Picked' : 'No pick') : res.opp ? NAMES[res.opp] : '—', next: connected, chosen: res.out === 'void' ? null : rd.pick });
+  }
+  if (!connected) { setClock('–', 0, 'paused'); return view({ status: on + ' disconnected', detail: 'Waiting for them to come back…', meHand: rd.pick, meSealed: !!rd.commit }); }
+  if (rd.revealed) {
+    setClock('…', 1, 'opening');
+    return view({ status: 'Both picked — opening…', meHand: rd.pick, opSealed: true, meState: 'Sealed', opState: 'Sealed', chosen: rd.pick });
+  }
+  if (!rd.goAt) {
+    setClock('–', 0, 'waiting');
+    return view({ status: rd.readyOpp ? 'Starting…' : 'Waiting for ' + on, detail: rd.readyOpp ? '' : on + ' is still looking at the last result.', meState: 'Ready', opState: rd.readyOpp ? 'Ready' : '' });
+  }
+  if (now < rd.goAt) {
+    setClock(Math.ceil((rd.goAt - now) / 1000), 1 - (rd.goAt - now) / READY_MS, 'get ready');
+    return view({ status: 'Round ' + r + ' — get ready', detail: 'Pick before the clock runs out.', meState: 'Ready', opState: 'Ready' });
+  }
+  const left = Math.max(0, rd.endAt - now);
+  setClock(Math.ceil(left / 1000), left / PICK_MS, left ? 'seconds' : 'time');
+  const opState = rd.oppCommit ? 'Picked (sealed)' : 'Choosing…';
+  if (rd.commit) return view({ status: 'Locked in', detail: 'Waiting for ' + on + '…', meHand: rd.pick, meState: 'Picked', opState, opSealed: !!rd.oppCommit, chosen: rd.pick });
+  if (!left) return view({ status: 'Time is up', detail: 'Checking for a last-second pick…', meState: 'No pick', opState, opSealed: !!rd.oppCommit });
+  view({ status: 'Round ' + r + ' — pick!', detail: 'Your pick stays sealed until both of you have chosen.', meState: 'Choosing…', opState, opSealed: !!rd.oppCommit, canPick: true });
+}
+setInterval(tick, 200);
+}
+</script>
+</body>
+</html>
